@@ -125,12 +125,17 @@ jobs:
 
       - name: Release image is ready and predicts
         run: |
-          docker run -d --name release --read-only -p 127.0.0.1:8001:8000 churn-api:ci
+          if docker run --rm churn-api:ci python -c "import app.main" 2>/dev/null; then
+            echo "The image started in production without an API key"; exit 1
+          fi
+          export API_KEY=$(openssl rand -hex 32)
+          docker run -d --name release --read-only -e API_KEY -p 127.0.0.1:8001:8000 churn-api:ci
           curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8001/ready
           uv run python -c "
           import json; from tests.factories import make_payload
           print(json.dumps(make_payload()))" > customer.json
-          curl -fsS http://127.0.0.1:8001/api/v1/predictions \
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/api/v1/model)" = "401"
+          curl -fsS http://127.0.0.1:8001/api/v1/predictions -H "X-API-Key: $API_KEY" \
             -H 'Content-Type: application/json' -d @customer.json | tee prediction.json
           jq -e '.churn_probability > 0 and .churn_probability < 1' prediction.json
           jq 'del(.prediction_id)' prediction.json > expected.json
@@ -156,3 +161,23 @@ jobs:
         run: |
           docker compose --profile tools logs
           docker logs release
+
+  terraform:
+    name: AWS code is valid
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: infra/aws
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+
+      - name: Format
+        run: terraform fmt -check -diff
+
+      - name: Validate (no AWS account needed, nothing is created)
+        run: |
+          terraform init -backend=false -input=false -lockfile=readonly
+          terraform validate
