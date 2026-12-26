@@ -1,0 +1,62 @@
+name: churn
+
+# Local development only. Ports bind to 127.0.0.1, so nothing is reachable from
+# other machines on your network.
+
+services:
+  api:
+    build:
+      context: .
+      target: runtime
+    image: churn-api:local
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-local}
+      LOG_JSON: ${LOG_JSON:-false}
+      MODEL_DIR: /app/models
+    # --reload plus the watch below give live code reloading. The image's default
+    # command (no reload) is what runs in production.
+    command:
+      ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload",
+       "--reload-dir", "app", "--reload-dir", "churn"]
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      # The model you trained. Restart the api after training a new one.
+      - ./models:/app/models:ro
+    restart: unless-stopped
+    develop:
+      watch:
+        - action: sync
+          path: ./app
+          target: /app/app
+        - action: sync
+          path: ./churn
+          target: /app/churn
+        - action: rebuild
+          path: uv.lock
+
+  # Experiment tracking at http://localhost:5000. Opt-in: docker compose --profile tools up -d
+  # Keep the version the same as mlflow in uv.lock.
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.19.0
+    profiles: ["tools"]
+    command:
+      ["mlflow", "server", "--host", "0.0.0.0", "--port", "5000",
+       "--backend-store-uri", "sqlite:////mlflow/mlflow.db",
+       "--artifacts-destination", "/mlflow/artifacts"]
+    ports:
+      - "127.0.0.1:${MLFLOW_PORT:-5000}:5000"
+    volumes:
+      - mlflow:/mlflow
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  mlflow:
