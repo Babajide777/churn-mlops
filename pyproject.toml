@@ -7,6 +7,7 @@ license = "MIT"
 authors = [{ name = "Babajide Oyafemi" }]
 requires-python = ">=3.13"
 dependencies = [
+    "joblib>=1.6.0",
     "pandas>=3.1.2",
     "scikit-learn>=1.10.0",
 ]
@@ -24,6 +25,12 @@ dev = [
     "ruff>=0.17.8",
     "seaborn>=0.13.2",
 ]
+train = [
+    "xgboost>=3.5.0",
+]
+
+[tool.uv]
+default-groups = ["dev", "train"]  # `train` is separate so the API image can leave it out
 
 # Installs `churn` in editable mode, so notebooks and tests can import it from any folder.
 [build-system]
@@ -74,7 +81,7 @@ strict = true
 files = ["churn", "tests"]
 
 [[tool.mypy.overrides]]
-module = ["sklearn.*"]  # ships without type hints
+module = ["sklearn.*", "joblib.*"]  # ships without type hints
 ignore_missing_imports = true
 
 # ---------------------------------------------------------------- pytest
