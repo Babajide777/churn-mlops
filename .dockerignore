@@ -1,0 +1,10 @@
+# Send only what the image needs, so data and secrets can't end up in it.
+*
+!pyproject.toml
+!uv.lock
+!app
+!churn
+!models/model.onnx
+!models/metadata.json
+**/__pycache__
+**/*.py[cod]

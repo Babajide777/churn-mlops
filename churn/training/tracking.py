@@ -5,15 +5,13 @@ Runs go to a local SQLite file by default. Set MLFLOW_TRACKING_URI to use a serv
 
 import logging
 import os
-import warnings
 from typing import Final
 
 import mlflow
-import mlflow.sklearn
+import mlflow.onnx
+import onnx
 import pandas as pd
-from mlflow.models import infer_signature
 from mlflow.tracking import MlflowClient
-from sklearn.pipeline import Pipeline
 
 from churn.paths import PROJECT_ROOT
 from churn.training.threshold import ThresholdResult
@@ -61,19 +59,14 @@ def log_scores(scores: pd.Series, threshold: ThresholdResult) -> None:
     )
 
 
-def register_champion(model: Pipeline, X: pd.DataFrame, threshold: float) -> str:
-    """Save the fitted model in the current run and mark it as the version to deploy."""
-    example = X.head(3)
-    with warnings.catch_warnings():
-        # MLflow warns that whole-number columns can't hold missing values. Ours never do.
-        warnings.filterwarnings("ignore", message=".*integer column.*")
-        signature = infer_signature(example, model.predict_proba(example))
-    info = mlflow.sklearn.log_model(
-        model,
-        name="model",
-        signature=signature,
-        pyfunc_predict_fn="predict_proba",
-        registered_model_name=REGISTERED_MODEL,
+def register_champion(model: bytes, threshold: float) -> str:
+    """Save the ONNX model in the current run and mark it as the version to deploy.
+
+    The registry holds the same file the API serves. It also works for every kind of model:
+    MLflow's scikit-learn format refuses to save tree models unless each type is trusted by hand.
+    """
+    info = mlflow.onnx.log_model(
+        onnx.load_from_string(model), name="model", registered_model_name=REGISTERED_MODEL
     )
     version = str(info.registered_model_version)
     client = MlflowClient()

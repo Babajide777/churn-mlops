@@ -92,7 +92,7 @@ def main(spaces: Mapping[str, SearchSpace] = SEARCH_SPACES) -> None:
     model = models[name].fit(X, y)
     onnx_model = convert(model, X)  # fails before anything is replaced if it doesn't match
     with mlflow.start_run(run_id=run_ids[name]):
-        version = tracking.register_champion(model, X, chosen.threshold)
+        version = tracking.register_champion(onnx_model, chosen.threshold)
     mlflow_ids = {"mlflow_run_id": run_ids[name], "mlflow_model_version": version}
     save(model, name, chosen, mlflow_ids, MODELS_DIR)
     (MODELS_DIR / ONNX_FILE).write_bytes(onnx_model)

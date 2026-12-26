@@ -4,7 +4,7 @@
 
 Customer churn prediction taken from raw data to a monitored, deployed API.
 
-**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · ONNX · FastAPI · uv · Ruff · mypy · pytest · GitHub Actions
+**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · ONNX · FastAPI · Docker · uv · Ruff · mypy · pytest · GitHub Actions
 
 ## Status
 
@@ -16,7 +16,7 @@ Customer churn prediction taken from raw data to a monitored, deployed API.
 | 4 | Tuning, experiment tracking with MLflow, final test score | ✅ |
 | 5 | Prediction API with FastAPI | ✅ |
 | 6 | ONNX export and speed comparison | ✅ |
-| 7 | Docker image and Compose stack | ⏳ |
+| 7 | Docker image and Compose stack | ✅ |
 | 8 | Deployment to AWS with GitHub Actions | ⏳ |
 | 9 | Prediction logging and drift monitoring | ⏳ |
 
@@ -153,6 +153,32 @@ uv run uvicorn app.main:app --reload    # docs at http://127.0.0.1:8000/docs
 - **No authentication yet**, so don't expose it publicly as it is.
 - **Training libraries aren't needed.** The API runs the ONNX model, and CI checks that it starts
   without scikit-learn, pandas, MLflow and XGBoost.
+
+## Docker
+
+Train a model first, so `models/` holds `model.onnx` and `metadata.json`.
+
+```bash
+cp .env.example .env
+docker compose up -d --build            # API at http://localhost:8000/docs
+docker compose --profile tools up -d    # also MLflow at http://localhost:5000
+docker compose up --watch               # sync code changes into the container
+```
+
+- **After training a new model**, run `docker compose restart api`.
+- **To track runs in the MLflow container**, set `MLFLOW_TRACKING_URI=http://127.0.0.1:5000` before
+  training. It keeps its own history, separate from the local `mlflow.db`.
+
+### Image to deploy
+
+```bash
+docker build -t churn-api .
+docker run --rm -p 8000:8000 churn-api
+```
+
+This image has the model inside, so code and model are always released and rolled back together. It
+runs as a non-root user, works with a read-only filesystem, has the docs turned off, and contains
+no training libraries or customer data.
 
 ## Development
 

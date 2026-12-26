@@ -70,3 +70,81 @@ jobs:
 
       - name: Import the API
         run: uv run --no-sync python -c "import app.main"
+
+  docker:
+    name: Train, build the image and predict
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install Python and dependencies
+        run: uv sync --locked
+
+      - name: Compose runs the MLflow version in uv.lock
+        run: |
+          version=$(uv run python -c "from importlib.metadata import version; print(version('mlflow'))")
+          grep -q "mlflow/mlflow:v$version$" docker-compose.yml
+
+      - name: Start MLflow
+        run: docker compose up -d --wait mlflow
+
+      - name: Train on made-up customers, tracked in MLflow
+        env:
+          MLFLOW_TRACKING_URI: http://127.0.0.1:5000
+        run: |
+          uv run python -c "
+          from churn.data.load import RAW_DATA_FILE
+          from tests.factories import make_training_raw
+          make_training_raw(400).to_csv(RAW_DATA_FILE, index=False)"
+          uv run python -m churn.training.train
+          uv run python -m churn.training.evaluate
+          curl -fsS "http://127.0.0.1:5000/api/2.0/mlflow/registered-models/alias?name=churn&alias=champion"
+
+      - name: Build the release image
+        run: |
+          docker build -t churn-api:ci .
+          docker image ls churn-api:ci
+
+      - name: Image is non-root and holds no data or training libraries
+        run: |
+          test "$(docker run --rm churn-api:ci id -u)" = "10001"
+          test "$(docker run --rm churn-api:ci ls /app/models | xargs)" = "metadata.json model.onnx"
+          docker run --rm churn-api:ci test ! -e /app/data
+          for library in mlflow xgboost sklearn pandas; do
+            if docker run --rm churn-api:ci python -c "import $library" 2>/dev/null; then
+              echo "$library is in the image, but the API shouldn't need it"; exit 1
+            fi
+          done
+
+      - name: Release image is ready and predicts
+        run: |
+          docker run -d --name release --read-only -p 127.0.0.1:8001:8000 churn-api:ci
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8001/ready
+          uv run python -c "
+          import json; from tests.factories import make_payload
+          print(json.dumps(make_payload()))" > customer.json
+          curl -fsS http://127.0.0.1:8001/api/v1/predictions \
+            -H 'Content-Type: application/json' -d @customer.json | tee prediction.json
+          jq -e '.churn_probability > 0 and .churn_probability < 1' prediction.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/docs)" = "404"
+
+      - name: Compose API uses the mounted model
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait api
+          curl -fsS http://127.0.0.1:8000/ready
+          curl -fsS http://127.0.0.1:8000/api/v1/predictions \
+            -H 'Content-Type: application/json' -d @customer.json | cmp - prediction.json
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          docker compose --profile tools logs
+          docker logs release

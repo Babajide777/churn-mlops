@@ -50,10 +50,10 @@ def test_training_then_evaluating(workspace: Path, monkeypatch: pytest.MonkeyPat
     kinds = [run.data.tags["kind"] for run in runs]
     assert (kinds.count("model"), kinds.count("trial")) == (2, 2)
 
-    # The champion in the registry is the same model.
+    # The champion in the registry is the file the API serves.
     name = tracking.REGISTERED_MODEL
-    champion = mlflow.pyfunc.load_model(f"models:/{name}@{tracking.CHAMPION}")
-    assert champion.predict(new_customer)[0, 1] == pytest.approx(probability)
+    champion = mlflow.onnx.load_model(f"models:/{name}@{tracking.CHAMPION}")
+    assert champion.SerializeToString() == onnx_model
     version = MlflowClient().get_model_version_by_alias(name, tracking.CHAMPION)
     assert version.run_id == metadata["mlflow_run_id"]
 
