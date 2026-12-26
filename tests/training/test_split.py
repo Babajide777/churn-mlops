@@ -2,7 +2,7 @@ import pandas as pd
 import pytest
 
 from churn.data.clean import clean
-from churn.features.preprocessing import FEATURE_COLS
+from churn.features.columns import FEATURE_COLS
 from churn.training.split import split
 from tests.factories import make_training_raw
 

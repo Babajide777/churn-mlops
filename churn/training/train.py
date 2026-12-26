@@ -18,8 +18,9 @@ from sklearn.pipeline import Pipeline
 from churn.data.clean import clean
 from churn.data.load import load_raw
 from churn.data.validate import validate
-from churn.features.preprocessing import FEATURE_COLS
-from churn.paths import METADATA_FILE, MODEL_FILE, MODELS_DIR
+from churn.export.convert import convert
+from churn.features.columns import FEATURE_COLS
+from churn.paths import METADATA_FILE, MODEL_FILE, MODELS_DIR, ONNX_FILE
 from churn.training import tracking
 from churn.training.compare import build_folds, choose, compare
 from churn.training.models import build_models
@@ -89,10 +90,12 @@ def main(spaces: Mapping[str, SearchSpace] = SEARCH_SPACES) -> None:
     )
 
     model = models[name].fit(X, y)
+    onnx_model = convert(model, X)  # fails before anything is replaced if it doesn't match
     with mlflow.start_run(run_id=run_ids[name]):
         version = tracking.register_champion(model, X, chosen.threshold)
     mlflow_ids = {"mlflow_run_id": run_ids[name], "mlflow_model_version": version}
     save(model, name, chosen, mlflow_ids, MODELS_DIR)
+    (MODELS_DIR / ONNX_FILE).write_bytes(onnx_model)
     print(f"\nSaved to {MODELS_DIR} and registered in MLflow as version {version}")
 
 

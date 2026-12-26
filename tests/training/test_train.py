@@ -7,8 +7,9 @@ import pytest
 from mlflow.tracking import MlflowClient
 
 from churn.data.clean import clean
-from churn.features.preprocessing import FEATURE_COLS
-from churn.paths import METADATA_FILE, MODEL_FILE
+from churn.export.convert import predict_onnx
+from churn.features.columns import FEATURE_COLS
+from churn.paths import METADATA_FILE, MODEL_FILE, ONNX_FILE
 from churn.training import compare, evaluate, tracking, train
 from churn.training.models import build_models
 from churn.training.tuning import SEARCH_SPACES, SearchSpace
@@ -32,6 +33,10 @@ def test_training_then_evaluating(workspace: Path, monkeypatch: pytest.MonkeyPat
     saved = joblib.load(workspace / MODEL_FILE)
     probability = saved.predict_proba(new_customer)[0, 1]
     assert 0 <= probability <= 1
+
+    # The ONNX copy, which the API uses, gives the same answer.
+    onnx_model = (workspace / ONNX_FILE).read_bytes()
+    assert predict_onnx(onnx_model, new_customer)[0] == pytest.approx(probability, abs=1e-5)
 
     # The metadata describes it, and nothing has touched the test set yet.
     metadata = json.loads((workspace / METADATA_FILE).read_text(encoding="utf-8"))

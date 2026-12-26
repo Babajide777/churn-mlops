@@ -10,5 +10,6 @@ RAW_DATA_DIR: Final = DATA_DIR / "raw"
 PROCESSED_DATA_DIR: Final = DATA_DIR / "processed"
 
 MODELS_DIR: Final = PROJECT_ROOT / "models"
-MODEL_FILE: Final = "model.joblib"
+MODEL_FILE: Final = "model.joblib"  # for training and evaluation
+ONNX_FILE: Final = "model.onnx"  # for the API
 METADATA_FILE: Final = "metadata.json"

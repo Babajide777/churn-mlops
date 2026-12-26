@@ -6,7 +6,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from churn.data.schema import TARGET_COL
-from churn.features.preprocessing import FEATURE_COLS
+from churn.features.columns import FEATURE_COLS
 
 TEST_SIZE: Final = 0.2
 SEED: Final = 42
