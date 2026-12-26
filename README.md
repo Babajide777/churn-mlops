@@ -4,7 +4,7 @@
 
 Customer churn prediction taken from raw data to a monitored, deployed API.
 
-**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · uv · Ruff · mypy · pytest · GitHub Actions
+**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · FastAPI · uv · Ruff · mypy · pytest · GitHub Actions
 
 ## Status
 
@@ -14,7 +14,7 @@ Customer churn prediction taken from raw data to a monitored, deployed API.
 | 2 | Data: exploration, cleaning, quality checks | ✅ |
 | 3 | Training: preprocessing pipeline, model selection, decision threshold | ✅ |
 | 4 | Tuning, experiment tracking with MLflow, final test score | ✅ |
-| 5 | Prediction API with FastAPI | ⏳ |
+| 5 | Prediction API with FastAPI | ✅ |
 | 6 | ONNX export and speed comparison | ⏳ |
 | 7 | Docker image and Compose stack | ⏳ |
 | 8 | Deployment to AWS with GitHub Actions | ⏳ |
@@ -103,6 +103,31 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db    # then open http://1
 - The model to deploy has the `champion` alias: `models:/churn@champion`.
 - Set `MLFLOW_TRACKING_URI` to use a shared server instead of the local file.
 
+## API
+
+Train a model first, then:
+
+```bash
+cp .env.example .env
+uv run uvicorn app.main:app --reload    # docs at http://127.0.0.1:8000/docs
+```
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/api/v1/predictions` | Churn probability for one customer, and whether to flag them |
+| `POST` | `/api/v1/predictions/batch` | The same for up to 1,000 customers, returned in order |
+| `GET` | `/api/v1/model` | The model in use, its threshold and test scores |
+| `GET` | `/health` | The process is up |
+| `GET` | `/ready` | The model is loaded; `503` if not |
+
+- **Input is strict.** Unknown fields, wrong types and contradictions (streaming TV without internet)
+  return `422`, because a model gives a confident answer even when its input makes no sense.
+- **Only what the model uses.** Gender, senior status, total charges and customer ID aren't accepted.
+- **Errors** share one shape: `{"error": {"code", "message", "details", "request_id"}}`.
+- **The model loads at startup**, so restart the API after training a new one.
+- **No authentication yet**, so don't expose it publicly as it is.
+- **Training libraries aren't needed.** CI checks that the API starts without MLflow and XGBoost.
+
 ## Development
 
 ```bash
@@ -114,7 +139,13 @@ uv run pytest --cov      # CI fails below 90% coverage
 ## Project layout
 
 ```
-churn/             # installable package: the code that training and serving share
+app/               # the API
+├── api/           # routes, health checks and shared dependencies
+├── core/          # settings, logging, errors and middleware
+├── predictors/    # loads the model behind one interface, so it can be swapped
+├── schemas/       # request and response bodies
+└── services/      # turns customers into predictions
+churn/             # the code that training and serving share
 ├── paths.py       # project folders
 ├── data/          # schema, loading, cleaning and validation
 ├── features/      # preprocessing: scaling and one-hot encoding
@@ -123,7 +154,7 @@ notebooks/         # exploration only; anything reused moves into churn/
 data/raw/          # original dataset, never edited (not in git)
 data/processed/    # cleaned data (not in git)
 models/            # trained models (not in git)
-tests/             # mirrors churn/; uses made-up customers, not the real data
+tests/             # mirrors app/ and churn/; uses made-up customers, not the real data
 ```
 
 ## Conventions
