@@ -650,6 +650,7 @@ dev = [
 train = [
     { name = "joblib" },
     { name = "mlflow" },
+    { name = "onnx" },
     { name = "onnxmltools" },
     { name = "pandas" },
     { name = "scikit-learn" },
@@ -686,6 +687,7 @@ dev = [
 train = [
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "mlflow", specifier = ">=3.19.0" },
+    { name = "onnx", specifier = ">=1.24.0" },
     { name = "onnxmltools", specifier = ">=1.17.0" },
     { name = "pandas", specifier = ">=3.1.2" },
     { name = "scikit-learn", specifier = ">=1.10.0" },
