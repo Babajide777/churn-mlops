@@ -8,6 +8,7 @@ from mlflow.tracking import MlflowClient
 
 from churn.data.clean import clean
 from churn.features.preprocessing import FEATURE_COLS
+from churn.paths import METADATA_FILE, MODEL_FILE
 from churn.training import compare, evaluate, tracking, train
 from churn.training.models import build_models
 from churn.training.tuning import SEARCH_SPACES, SearchSpace
@@ -28,12 +29,12 @@ def test_training_then_evaluating(workspace: Path, monkeypatch: pytest.MonkeyPat
 
     # The saved file scores a brand-new customer.
     new_customer = clean(make_raw({"tenure": 0, "TotalCharges": " "}))[list(FEATURE_COLS)]
-    saved = joblib.load(workspace / train.MODEL_FILE)
+    saved = joblib.load(workspace / MODEL_FILE)
     probability = saved.predict_proba(new_customer)[0, 1]
     assert 0 <= probability <= 1
 
     # The metadata describes it, and nothing has touched the test set yet.
-    metadata = json.loads((workspace / train.METADATA_FILE).read_text(encoding="utf-8"))
+    metadata = json.loads((workspace / METADATA_FILE).read_text(encoding="utf-8"))
     assert metadata["model"] == "logistic_regression"
     assert metadata["features"] == list(FEATURE_COLS)
     assert 0 < metadata["threshold"] < 1
@@ -54,7 +55,7 @@ def test_training_then_evaluating(workspace: Path, monkeypatch: pytest.MonkeyPat
     evaluate.main()
 
     # Evaluation adds test scores to the file and to the same run.
-    evaluated = json.loads((workspace / train.METADATA_FILE).read_text(encoding="utf-8"))
+    evaluated = json.loads((workspace / METADATA_FILE).read_text(encoding="utf-8"))
     assert evaluated.items() > metadata.items()
     logged = mlflow.get_run(metadata["mlflow_run_id"]).data.metrics
     assert logged["test_recall"] == pytest.approx(evaluated["test_recall"], abs=1e-4)

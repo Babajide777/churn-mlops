@@ -15,11 +15,10 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from churn.data.clean import clean
 from churn.data.load import load_raw
 from churn.data.validate import validate
-from churn.paths import MODELS_DIR
+from churn.paths import METADATA_FILE, MODEL_FILE, MODELS_DIR
 from churn.training import tracking
 from churn.training.split import split
 from churn.training.threshold import evaluate_threshold
-from churn.training.train import METADATA_FILE, MODEL_FILE
 
 
 def main() -> None:

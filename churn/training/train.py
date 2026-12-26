@@ -8,7 +8,6 @@ Every run is recorded in MLflow. The test set isn't used here; see evaluate.py.
 import json
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Final
 
 import joblib
 import mlflow
@@ -20,16 +19,13 @@ from churn.data.clean import clean
 from churn.data.load import load_raw
 from churn.data.validate import validate
 from churn.features.preprocessing import FEATURE_COLS
-from churn.paths import MODELS_DIR
+from churn.paths import METADATA_FILE, MODEL_FILE, MODELS_DIR
 from churn.training import tracking
 from churn.training.compare import build_folds, choose, compare
 from churn.training.models import build_models
 from churn.training.split import split
 from churn.training.threshold import ThresholdResult, choose_threshold
 from churn.training.tuning import SEARCH_SPACES, SearchSpace, tune
-
-MODEL_FILE: Final = "model.joblib"
-METADATA_FILE: Final = "metadata.json"
 
 
 def save(
