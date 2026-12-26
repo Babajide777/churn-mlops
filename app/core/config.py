@@ -2,9 +2,9 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from churn.paths import MODELS_DIR
@@ -21,6 +21,17 @@ class Settings(BaseSettings):
     environment: Environment = "local"
 
     api_v1_prefix: str = "/api/v1"
+
+    # Callers send this in the X-API-Key header. Required in staging and production; when it's
+    # unset locally, no key is needed.
+    api_key: SecretStr | None = Field(default=None, min_length=32)
+
+    # Requests allowed per minute, across all callers. Counted in memory, so each running copy
+    # of the API has its own count.
+    rate_limit_per_minute: int = Field(default=120, ge=1)
+
+    # Defaults to on everywhere except production.
+    enable_docs: bool | None = None
 
     log_level: LogLevel = "INFO"
     log_json: bool = True
@@ -39,7 +50,21 @@ class Settings(BaseSettings):
 
     @property
     def docs_enabled(self) -> bool:
+        if self.enable_docs is not None:
+            return self.enable_docs
         return self.environment != "production"
+
+    @field_validator("api_key", mode="before")
+    @classmethod
+    def _blank_key_means_unset(cls, value: object) -> object:
+        # `API_KEY=` (as copied from .env.example) means "not set", not "".
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @model_validator(mode="after")
+    def _require_key_when_deployed(self) -> Self:
+        if self.environment in {"staging", "production"} and self.api_key is None:
+            raise ValueError("API_KEY must be set in staging and production.")
+        return self
 
 
 @lru_cache

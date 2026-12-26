@@ -5,6 +5,7 @@ uv run python examples/simulate_traffic.py --changed    # after a price rise and
 """
 
 import argparse
+import os
 from typing import Any
 
 import httpx
@@ -53,6 +54,7 @@ def main() -> None:
     for start in range(0, len(payloads), MAX_BATCH_SIZE):
         response = httpx.post(
             f"{args.url}/api/v1/predictions/batch",
+            headers={"X-API-Key": os.environ.get("API_KEY", "")},
             json={"customers": payloads[start : start + MAX_BATCH_SIZE]},
             timeout=30,
         )

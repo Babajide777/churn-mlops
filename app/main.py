@@ -17,6 +17,7 @@ from app.core.middleware import (
     MaxBodySizeMiddleware,
     RequestContextMiddleware,
 )
+from app.core.rate_limit import RateLimiter
 from app.prediction_log import JsonlPredictionLog, NoPredictionLog
 from app.predictors import ModelLoadError, OnnxPredictor
 
@@ -58,6 +59,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         openapi_url="/openapi.json" if settings.docs_enabled else None,
     )
     app.state.settings = settings
+    app.state.rate_limiter = RateLimiter(settings.rate_limit_per_minute)
     app.state.predictor = None  # loaded at startup
     app.state.prediction_log = (
         JsonlPredictionLog(settings.prediction_log_dir)
@@ -71,7 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             CORSMiddleware,
             allow_origins=settings.cors_origins,
             allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type", REQUEST_ID_HEADER],
+            allow_headers=["Content-Type", "X-API-Key", REQUEST_ID_HEADER],
             expose_headers=[REQUEST_ID_HEADER],
         )
     app.add_middleware(MaxBodySizeMiddleware, max_bytes=settings.max_request_body_bytes)
