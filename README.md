@@ -4,7 +4,7 @@
 
 Customer churn prediction taken from raw data to a monitored, deployed API.
 
-**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · uv · Ruff · mypy · pytest · GitHub Actions
+**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · uv · Ruff · mypy · pytest · GitHub Actions
 
 ## Status
 
@@ -13,7 +13,7 @@ Customer churn prediction taken from raw data to a monitored, deployed API.
 | 1 | Project scaffold: tooling, tests, CI | ✅ |
 | 2 | Data: exploration, cleaning, quality checks | ✅ |
 | 3 | Training: preprocessing pipeline, model selection, decision threshold | ✅ |
-| 4 | Experiment tracking with MLflow | ⏳ |
+| 4 | Tuning, experiment tracking with MLflow, final test score | ✅ |
 | 5 | Prediction API with FastAPI | ⏳ |
 | 6 | ONNX export and speed comparison | ⏳ |
 | 7 | Docker image and Compose stack | ⏳ |
@@ -56,26 +56,52 @@ the training split only.
 ## Training
 
 ```bash
-uv run python -m churn.training.compare   # compare the models only
-uv run python -m churn.training.train     # compare, choose, set the threshold and save to models/
+uv run python -m churn.training.compare    # quick comparison with starting settings
+uv run python -m churn.training.train      # tune, choose, set the threshold and save (about 2 minutes)
+uv run python -m churn.training.evaluate   # score the saved model on the test set; run once, at the end
 ```
 
-Scores are 5-fold cross-validation on the training data (80%). The other 20% is a test set that
-stays untouched until tuning is finished.
+Tuning tries 125 combinations of settings. All choices use 5-fold cross-validation on the
+training data (80%).
 
-| Model | Average precision | ROC AUC | Accuracy |
+| Model, tuned | Average precision | ROC AUC | Cost at its best threshold |
 |---|---|---|---|
-| Dummy (always "No") | 0.265 | 0.500 | 73.5% |
-| **Logistic regression** | **0.660** | **0.845** | **80.2%** |
-| Random forest | 0.655 | 0.844 | 80.0% |
-| XGBoost | 0.665 | 0.846 | 80.4% |
+| Dummy (always "No") | 0.265 | 0.500 | 4,139 |
+| **Logistic regression** | **0.660** | **0.845** | **2,402** |
+| Random forest | 0.664 | 0.847 | 2,403 |
+| XGBoost | 0.671 | 0.849 | 2,354 |
 
-- **Model:** the simplest model within one standard error of the best score wins. XGBoost's lead
-  is smaller than that, so logistic regression is used.
+- **Model:** the simplest model within one standard error of the best score wins. XGBoost leads by
+  about 0.011, right at that limit, so this was close. Logistic regression is easier to explain
+  and costs about 2% more.
 - **Threshold:** 0.16, the cheapest if a missed churner costs as much as five wasted discounts.
-  It catches 90% of churners (54% at the default 0.5), but flags about half of all customers.
-  The cost ratio is an assumption; change it in `churn/training/threshold.py`.
+  The ratio is an assumption; change it in `churn/training/threshold.py`.
 - **Left out:** gender and senior status, because removing them didn't lower the score.
+
+### Final result
+
+On the 1,409 test customers, which weren't used for any decision:
+
+| | Cross-validation | Test |
+|---|---|---|
+| Churners caught (recall) | 90% | **90%** |
+| Flags that were right (precision) | 45% | **45%** |
+| Average precision | 0.660 | **0.627** (95% interval 0.58 to 0.68) |
+
+It catches 338 of 374 churners, but flags 54% of all customers to do it.
+
+### Experiment tracking
+
+Every training run is recorded in MLflow: the settings tried, scores, threshold and final model.
+Runs are stored in `mlflow.db` and `mlruns/`, which aren't in git.
+
+```bash
+uv run mlflow ui --backend-store-uri sqlite:///mlflow.db    # then open http://127.0.0.1:5000
+```
+
+- `tags.kind = "model"` shows one run per model, and `tags.kind = "trial"` shows each combination.
+- The model to deploy has the `champion` alias: `models:/churn@champion`.
+- Set `MLFLOW_TRACKING_URI` to use a shared server instead of the local file.
 
 ## Development
 
@@ -92,7 +118,7 @@ churn/             # installable package: the code that training and serving sha
 ├── paths.py       # project folders
 ├── data/          # schema, loading, cleaning and validation
 ├── features/      # preprocessing: scaling and one-hot encoding
-└── training/      # split, models, comparison, threshold and the training script
+└── training/      # split, models, tuning, threshold, MLflow tracking, train and evaluate
 notebooks/         # exploration only; anything reused moves into churn/
 data/raw/          # original dataset, never edited (not in git)
 data/processed/    # cleaned data (not in git)
