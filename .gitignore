@@ -33,9 +33,11 @@ htmlcov/
 # Data and model artefacts are reproducible, so they never go in git
 data/raw/*
 data/processed/*
+data/predictions/*
 models/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+!data/predictions/.gitkeep
 !models/.gitkeep
 
 # Node example

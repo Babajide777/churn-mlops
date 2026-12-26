@@ -41,8 +41,20 @@ def model_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
 
 
 @pytest.fixture
-def settings(model_dir: Path) -> Settings:
-    return Settings(environment="test", log_level="WARNING", model_dir=model_dir)
+def prediction_log_dir(tmp_path: Path) -> Path:
+    folder = tmp_path / "predictions"
+    folder.mkdir()
+    return folder
+
+
+@pytest.fixture
+def settings(model_dir: Path, prediction_log_dir: Path) -> Settings:
+    return Settings(
+        environment="test",
+        log_level="WARNING",
+        model_dir=model_dir,
+        prediction_log_dir=prediction_log_dir,
+    )
 
 
 @pytest.fixture

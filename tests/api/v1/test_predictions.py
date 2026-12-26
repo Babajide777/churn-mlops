@@ -20,7 +20,13 @@ def test_prediction_says_what_produced_it(client: TestClient) -> None:
 
     assert response.status_code == 200
     body = response.json()
-    assert set(body) == {"churn_probability", "flagged", "threshold", "model_version"}
+    assert set(body) == {
+        "prediction_id",
+        "churn_probability",
+        "flagged",
+        "threshold",
+        "model_version",
+    }
     assert (body["threshold"], body["model_version"]) == (0.3, "7")
 
 

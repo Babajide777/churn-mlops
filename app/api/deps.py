@@ -23,7 +23,7 @@ def get_prediction_service(request: Request) -> PredictionService:
     predictor: ChurnPredictor | None = request.app.state.predictor
     if predictor is None:
         raise ModelUnavailableError("No model is loaded. Try again later.")
-    return PredictionService(predictor)
+    return PredictionService(predictor, request.app.state.prediction_log)
 
 
 PredictionServiceDep = Annotated[PredictionService, Depends(get_prediction_service)]

@@ -104,7 +104,7 @@ jobs:
           from tests.factories import make_training_raw
           make_training_raw(400).to_csv(RAW_DATA_FILE, index=False)"
           uv run python -m churn.training.train
-          uv run python -m churn.training.evaluate
+          uv run python -m churn.training.promote
           curl -fsS "http://127.0.0.1:5000/api/2.0/mlflow/registered-models/alias?name=churn&alias=champion"
 
       - name: Build the release image
@@ -133,15 +133,23 @@ jobs:
           curl -fsS http://127.0.0.1:8001/api/v1/predictions \
             -H 'Content-Type: application/json' -d @customer.json | tee prediction.json
           jq -e '.churn_probability > 0 and .churn_probability < 1' prediction.json
+          jq 'del(.prediction_id)' prediction.json > expected.json
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8001/docs)" = "404"
 
       - name: Compose API uses the mounted model
         run: |
           cp .env.example .env
+          chmod a+w data/predictions
           docker compose up -d --build --wait api
           curl -fsS http://127.0.0.1:8000/ready
           curl -fsS http://127.0.0.1:8000/api/v1/predictions \
-            -H 'Content-Type: application/json' -d @customer.json | cmp - prediction.json
+            -H 'Content-Type: application/json' -d @customer.json \
+            | jq 'del(.prediction_id)' | cmp - expected.json
+
+      - name: Traffic is logged and the drift check reads it
+        run: |
+          uv run python examples/simulate_traffic.py --customers 300
+          uv run python -m churn.monitoring.drift
 
       - name: Logs on failure
         if: failure()

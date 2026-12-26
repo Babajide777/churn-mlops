@@ -17,6 +17,7 @@ from app.core.middleware import (
     MaxBodySizeMiddleware,
     RequestContextMiddleware,
 )
+from app.prediction_log import JsonlPredictionLog, NoPredictionLog
 from app.predictors import ModelLoadError, OnnxPredictor
 
 logger = get_logger(__name__)
@@ -58,6 +59,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     app.state.settings = settings
     app.state.predictor = None  # loaded at startup
+    app.state.prediction_log = (
+        JsonlPredictionLog(settings.prediction_log_dir)
+        if settings.prediction_log_dir
+        else NoPredictionLog()
+    )
 
     # Middleware order: the last one added runs first, so request context wraps everything.
     if settings.cors_origins:

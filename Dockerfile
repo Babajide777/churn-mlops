@@ -57,7 +57,7 @@ CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-
 
 # ---------------------------------------------------------------- release
 # Code and model ship together, so rolling back the image rolls back both.
-# If this step can't find the files, train a model first.
+# If this step can't find the files, train and promote a model first.
 FROM runtime AS release
 
 COPY models/model.onnx models/metadata.json ./models/

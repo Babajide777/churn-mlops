@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     # Folder holding model.onnx and metadata.json.
     model_dir: Path = MODELS_DIR
 
+    # Folder for a record of every prediction, used to check for drift. Off when unset.
+    # It holds customer details (no names or IDs), so treat it as personal data.
+    prediction_log_dir: Path | None = None
+
     # Enough for a full batch of 1,000 customers.
     max_request_body_bytes: int = Field(default=1024 * 1024, gt=0)
 

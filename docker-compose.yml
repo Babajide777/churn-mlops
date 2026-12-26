@@ -16,6 +16,7 @@ services:
       ENVIRONMENT: ${ENVIRONMENT:-local}
       LOG_JSON: ${LOG_JSON:-false}
       MODEL_DIR: /app/models
+      PREDICTION_LOG_DIR: /app/predictions
     # --reload plus the watch below give live code reloading. The image's default
     # command (no reload) is what runs in production.
     command:
@@ -26,6 +27,8 @@ services:
     volumes:
       # The model you trained. Restart the api after training a new one.
       - ./models:/app/models:ro
+      # On Linux, run `chmod a+w data/predictions` first: the container isn't root.
+      - ./data/predictions:/app/predictions
     restart: unless-stopped
     develop:
       watch:

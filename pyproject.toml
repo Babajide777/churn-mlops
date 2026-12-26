@@ -31,6 +31,7 @@ dev = [
     "seaborn>=0.13.2",
 ]
 train = [
+    "httpx>=0.29.0",
     "joblib>=1.6.0",
     "mlflow>=3.19.0",
     "onnx>=1.24.0",
@@ -93,7 +94,7 @@ known-first-party = ["app", "churn", "tests"]
 python_version = "3.13"
 strict = true
 plugins = ["pydantic.mypy"]
-files = ["app", "churn", "tests"]
+files = ["app", "churn", "examples", "tests"]
 
 [[tool.mypy.overrides]]
 module = [  # these ship without type hints

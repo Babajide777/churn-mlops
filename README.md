@@ -18,7 +18,7 @@ Customer churn prediction taken from raw data to a monitored, deployed API.
 | 6 | ONNX export and speed comparison | ✅ |
 | 7 | Docker image and Compose stack | ✅ |
 | 8 | Deployment to AWS with GitHub Actions | ⏳ |
-| 9 | Prediction logging and drift monitoring | ⏳ |
+| 9 | Prediction logging, drift checks and model promotion | ✅ |
 
 ## Getting started
 
@@ -57,8 +57,8 @@ the training split only.
 
 ```bash
 uv run python -m churn.training.compare    # quick comparison with starting settings
-uv run python -m churn.training.train      # tune, choose, set the threshold and save (about 2 minutes)
-uv run python -m churn.training.evaluate   # score the saved model on the test set; run once, at the end
+uv run python -m churn.training.train      # tune, choose, set the threshold and save a candidate (about 2 minutes)
+uv run python -m churn.training.promote    # make it live, if it beats the current model
 ```
 
 Tuning tries 125 combinations of settings. All choices use 5-fold cross-validation on the
@@ -100,12 +100,50 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db    # then open http://1
 ```
 
 - `tags.kind = "model"` shows one run per model, and `tags.kind = "trial"` shows each combination.
-- The model to deploy has the `champion` alias: `models:/churn@champion`.
+- The newest model has the `challenger` alias, and the live one has `champion`: `models:/churn@champion`.
 - Set `MLFLOW_TRACKING_URI` to use a shared server instead of the local file.
+
+### Promoting a model
+
+Training never changes the live model. It saves a candidate in `models/candidate/`, and `promote`
+decides whether it goes live:
+
+1. Both models are scored on the same test customers, with the same costs.
+2. The test customers are re-drawn 2,000 times. The candidate must be cheaper in at least 80% of them,
+   so a lucky win isn't enough.
+3. If it wins, it moves to `models/` and gets the `champion` alias. Restart the API to load it.
+
+`--force` skips the comparison, for example after changing the features.
+
+Using the test set for every promotion slowly wears it out, so with new data, test on the newest
+customers.
+
+## Monitoring
+
+With `PREDICTION_LOG_DIR` set, the API records every prediction in `data/predictions/`, one JSON
+object per line. Each has a `prediction_id`, also returned by the API, so a prediction can be matched
+to what the customer did later.
+
+```bash
+uv run python examples/simulate_traffic.py              # with the API running
+uv run python -m churn.monitoring.drift --days 7
+uv run python examples/simulate_traffic.py --changed    # a price rise and more fibre customers
+```
+
+The check compares recent customers with the training customers, using the population stability
+index (PSI). Below 0.1 is normal, 0.1 to 0.25 is worth watching, and above 0.25 is drift. These are
+rules of thumb.
+
+- **Drift is an early warning, not proof the model is failing.** Performance can only be measured
+  once you know who really left.
+- **Watch the inputs, not only the predictions.** In the example, prices rise 20% but the share of
+  flagged customers barely moves, so the predictions alone would look fine.
+- **The log is personal data.** It has no names or IDs, but it describes individual customers. Limit
+  who can read it, and delete it when it's no longer needed.
 
 ## ONNX
 
-Training saves the model twice: `model.joblib` for evaluation and `model.onnx` for the API. The
+Training saves the model twice: `model.joblib` for comparing models and `model.onnx` for the API. The
 ONNX file includes the preprocessing, so any language with an ONNX runtime can use it.
 
 ```bash
@@ -130,7 +168,7 @@ API's installed packages from 287 MB to 164 MB.
 
 ## API
 
-Train a model first, then:
+Train and promote a model first, then:
 
 ```bash
 cp .env.example .env
@@ -149,14 +187,14 @@ uv run uvicorn app.main:app --reload    # docs at http://127.0.0.1:8000/docs
   return `422`, because a model gives a confident answer even when its input makes no sense.
 - **Only what the model uses.** Gender, senior status, total charges and customer ID aren't accepted.
 - **Errors** share one shape: `{"error": {"code", "message", "details", "request_id"}}`.
-- **The model loads at startup**, so restart the API after training a new one.
+- **The model loads at startup**, so restart the API after promoting a new one.
 - **No authentication yet**, so don't expose it publicly as it is.
 - **Training libraries aren't needed.** The API runs the ONNX model, and CI checks that it starts
   without scikit-learn, pandas, MLflow and XGBoost.
 
 ## Docker
 
-Train a model first, so `models/` holds `model.onnx` and `metadata.json`.
+Train and promote a model first, so `models/` holds `model.onnx` and `metadata.json`.
 
 ```bash
 cp .env.example .env
@@ -165,7 +203,7 @@ docker compose --profile tools up -d    # also MLflow at http://localhost:5000
 docker compose up --watch               # sync code changes into the container
 ```
 
-- **After training a new model**, run `docker compose restart api`.
+- **After promoting a new model**, run `docker compose restart api`.
 - **To track runs in the MLflow container**, set `MLFLOW_TRACKING_URI=http://127.0.0.1:5000` before
   training. It keeps its own history, separate from the local `mlflow.db`.
 
@@ -194,6 +232,7 @@ uv run pytest --cov      # CI fails below 90% coverage
 app/               # the API
 ├── api/           # routes, health checks and shared dependencies
 ├── core/          # settings, logging, errors and middleware
+├── prediction_log/ # records predictions for monitoring
 ├── predictors/    # loads the model behind one interface, so it can be swapped
 ├── schemas/       # request and response bodies
 └── services/      # turns customers into predictions
@@ -202,11 +241,13 @@ churn/             # the code that training and serving share
 ├── data/          # schema, loading, cleaning and validation
 ├── export/        # ONNX conversion and benchmark
 ├── features/      # the columns used, scaling and one-hot encoding
-└── training/      # split, models, tuning, threshold, MLflow tracking, train and evaluate
-examples/node/     # runs the ONNX model in Node.js
+├── monitoring/    # training reference and drift check
+└── training/      # split, models, tuning, threshold, MLflow tracking, train and promote
+examples/          # simulated traffic, and the ONNX model in Node.js
 notebooks/         # exploration only; anything reused moves into churn/
 data/raw/          # original dataset, never edited (not in git)
 data/processed/    # cleaned data (not in git)
+data/predictions/  # prediction log (not in git)
 models/            # trained models (not in git)
 tests/             # mirrors app/ and churn/; uses made-up customers, not the real data
 ```
