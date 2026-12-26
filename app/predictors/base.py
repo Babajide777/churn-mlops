@@ -17,7 +17,7 @@ class ModelMetadata(BaseModel):
     mlflow_model_version: str
     mlflow_run_id: str
 
-    # Added by churn.training.evaluate, so missing until that has been run.
+    # Added when the model is promoted.
     test_avg_precision: float | None = None
     test_roc_auc: float | None = None
     test_recall: float | None = None

@@ -2,7 +2,9 @@
 
 from collections.abc import Sequence
 from typing import Final
+from uuid import uuid4
 
+from app.prediction_log import PredictionLog, PredictionRecord
 from app.predictors import ChurnPredictor
 from app.schemas.model import HeldOutScores, ModelRead
 from app.schemas.prediction import (
@@ -13,7 +15,7 @@ from app.schemas.prediction import (
 )
 
 # API field -> training column.
-_COLUMNS: Final = {
+TRAINING_COLUMNS: Final = {
     "tenure": "tenure",
     "monthly_charges": "MonthlyCharges",
     "partner": "Partner",
@@ -35,7 +37,7 @@ _COLUMNS: Final = {
 
 def to_features(customer: Customer) -> dict[str, object]:
     """Build the same columns and values the model was trained on."""
-    return {_COLUMNS[field]: _to_training_value(value) for field, value in customer}
+    return {TRAINING_COLUMNS[field]: _to_training_value(value) for field, value in customer}
 
 
 def _to_training_value(value: object) -> object:
@@ -45,13 +47,15 @@ def _to_training_value(value: object) -> object:
 
 
 class PredictionService:
-    def __init__(self, predictor: ChurnPredictor) -> None:
+    def __init__(self, predictor: ChurnPredictor, log: PredictionLog) -> None:
         self._predictor = predictor
+        self._log = log
         self._metadata = predictor.metadata
 
     def predict(self, customer: Customer) -> PredictionResponse:
         prediction = self._score([customer])[0]
         return PredictionResponse(
+            prediction_id=prediction.prediction_id,
             churn_probability=prediction.churn_probability,
             flagged=prediction.flagged,
             threshold=self._metadata.threshold,
@@ -90,8 +94,25 @@ class PredictionService:
         )
 
     def _score(self, customers: Sequence[Customer]) -> list[Prediction]:
-        probabilities = self._predictor.predict([to_features(customer) for customer in customers])
-        return [
-            Prediction(churn_probability=p, flagged=p >= self._metadata.threshold)
-            for p in probabilities
+        features = [to_features(customer) for customer in customers]
+        predictions = [
+            Prediction(
+                prediction_id=uuid4().hex,
+                churn_probability=probability,
+                flagged=probability >= self._metadata.threshold,
+            )
+            for probability in self._predictor.predict(features)
         ]
+        self._log.write(
+            [
+                PredictionRecord(
+                    prediction_id=prediction.prediction_id,
+                    model_version=self._metadata.mlflow_model_version,
+                    churn_probability=prediction.churn_probability,
+                    flagged=prediction.flagged,
+                    features=customer_features,
+                )
+                for prediction, customer_features in zip(predictions, features, strict=True)
+            ]
+        )
+        return predictions

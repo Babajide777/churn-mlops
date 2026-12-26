@@ -85,6 +85,9 @@ class Customer(BaseModel):
 
 
 class Prediction(BaseModel):
+    prediction_id: str = Field(
+        description="Keep this with the customer, to match the prediction to what they did later."
+    )
     churn_probability: float = Field(ge=0, le=1, examples=[0.71])
     flagged: bool = Field(description="True when the probability reaches the threshold.")
 
