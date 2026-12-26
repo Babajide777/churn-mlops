@@ -38,6 +38,9 @@ models/*
 !data/processed/.gitkeep
 !models/.gitkeep
 
+# Node example
+node_modules/
+
 # MLflow (local tracking)
 mlruns/
 mlartifacts/

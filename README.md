@@ -4,7 +4,7 @@
 
 Customer churn prediction taken from raw data to a monitored, deployed API.
 
-**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · FastAPI · uv · Ruff · mypy · pytest · GitHub Actions
+**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · ONNX · FastAPI · uv · Ruff · mypy · pytest · GitHub Actions
 
 ## Status
 
@@ -15,7 +15,7 @@ Customer churn prediction taken from raw data to a monitored, deployed API.
 | 3 | Training: preprocessing pipeline, model selection, decision threshold | ✅ |
 | 4 | Tuning, experiment tracking with MLflow, final test score | ✅ |
 | 5 | Prediction API with FastAPI | ✅ |
-| 6 | ONNX export and speed comparison | ⏳ |
+| 6 | ONNX export and speed comparison | ✅ |
 | 7 | Docker image and Compose stack | ⏳ |
 | 8 | Deployment to AWS with GitHub Actions | ⏳ |
 | 9 | Prediction logging and drift monitoring | ⏳ |
@@ -103,6 +103,31 @@ uv run mlflow ui --backend-store-uri sqlite:///mlflow.db    # then open http://1
 - The model to deploy has the `champion` alias: `models:/churn@champion`.
 - Set `MLFLOW_TRACKING_URI` to use a shared server instead of the local file.
 
+## ONNX
+
+Training saves the model twice: `model.joblib` for evaluation and `model.onnx` for the API. The
+ONNX file includes the preprocessing, so any language with an ONNX runtime can use it.
+
+```bash
+uv run python -m churn.export.convert      # convert a model you've already trained
+uv run python -m churn.export.benchmark    # compare speed with scikit-learn
+cd examples/node && npm install && npm start    # run the same model in Node.js
+```
+
+| Customers at once | scikit-learn | ONNX |
+|---|---|---|
+| 1 | 5.8 ms | 0.03 ms |
+| 100 | 5.2 ms | 0.16 ms |
+| 1,000 | 9.7 ms | 1.1 ms |
+
+Median time for the model alone. A whole API request went from about 6.6 ms to 2.1 ms, and the
+API's installed packages from 287 MB to 164 MB.
+
+- **Same answers:** the largest difference across all 7,043 customers is 0.0000001. An export whose
+  predictions differ by more than 0.00001 is refused.
+- **64-bit inputs matter.** With 32-bit numbers, XGBoost's probabilities changed by up to 0.14.
+- **Safer:** opening a joblib file can run code hidden inside it. ONNX files only describe maths.
+
 ## API
 
 Train a model first, then:
@@ -126,7 +151,8 @@ uv run uvicorn app.main:app --reload    # docs at http://127.0.0.1:8000/docs
 - **Errors** share one shape: `{"error": {"code", "message", "details", "request_id"}}`.
 - **The model loads at startup**, so restart the API after training a new one.
 - **No authentication yet**, so don't expose it publicly as it is.
-- **Training libraries aren't needed.** CI checks that the API starts without MLflow and XGBoost.
+- **Training libraries aren't needed.** The API runs the ONNX model, and CI checks that it starts
+  without scikit-learn, pandas, MLflow and XGBoost.
 
 ## Development
 
@@ -148,8 +174,10 @@ app/               # the API
 churn/             # the code that training and serving share
 ├── paths.py       # project folders
 ├── data/          # schema, loading, cleaning and validation
-├── features/      # preprocessing: scaling and one-hot encoding
+├── export/        # ONNX conversion and benchmark
+├── features/      # the columns used, scaling and one-hot encoding
 └── training/      # split, models, tuning, threshold, MLflow tracking, train and evaluate
+examples/node/     # runs the ONNX model in Node.js
 notebooks/         # exploration only; anything reused moves into churn/
 data/raw/          # original dataset, never edited (not in git)
 data/processed/    # cleaned data (not in git)
