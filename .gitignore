@@ -40,6 +40,12 @@ models/*
 !data/predictions/.gitkeep
 !models/.gitkeep
 
+# Terraform: state can hold secrets
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+
 # Node example
 node_modules/
 

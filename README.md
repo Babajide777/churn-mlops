@@ -4,7 +4,7 @@
 
 Customer churn prediction taken from raw data to a monitored, deployed API.
 
-**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · ONNX · FastAPI · Docker · uv · Ruff · mypy · pytest · GitHub Actions
+**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · ONNX · FastAPI · Docker · Terraform · uv · Ruff · mypy · pytest · GitHub Actions
 
 ## Status
 
@@ -17,7 +17,7 @@ Customer churn prediction taken from raw data to a monitored, deployed API.
 | 5 | Prediction API with FastAPI | ✅ |
 | 6 | ONNX export and speed comparison | ✅ |
 | 7 | Docker image and Compose stack | ✅ |
-| 8 | Deployment to AWS with GitHub Actions | ⏳ |
+| 8 | Deployment to Render with GitHub Actions; Terraform for AWS | ✅ |
 | 9 | Prediction logging, drift checks and model promotion | ✅ |
 
 ## Getting started
@@ -188,7 +188,9 @@ uv run uvicorn app.main:app --reload    # docs at http://127.0.0.1:8000/docs
 - **Only what the model uses.** Gender, senior status, total charges and customer ID aren't accepted.
 - **Errors** share one shape: `{"error": {"code", "message", "details", "request_id"}}`.
 - **The model loads at startup**, so restart the API after promoting a new one.
-- **No authentication yet**, so don't expose it publicly as it is.
+- **API key:** `/api/v1` needs an `X-API-Key` header whenever `API_KEY` is set. The API refuses to
+  start in production without one. Locally it's optional.
+- **Rate limit:** 120 requests a minute by default, then `429` with `Retry-After`.
 - **Training libraries aren't needed.** The API runs the ONNX model, and CI checks that it starts
   without scikit-learn, pandas, MLflow and XGBoost.
 
@@ -218,6 +220,44 @@ This image has the model inside, so code and model are always released and rolle
 runs as a non-root user, works with a read-only filesystem, has the docs turned off, and contains
 no training libraries or customer data.
 
+## Deployment
+
+```
+publish a model ──┐
+                  ├─> build image with the model ─> test it ─> GitHub registry ─> Render
+CI passes on main ┘                                                          └─> AWS (Terraform)
+```
+
+`.github/workflows/deploy.yml` builds one image and tests it before anyone uses it. Render then runs
+that exact image, by digest. Models aren't in git, so they're published as GitHub releases.
+
+### First-time setup
+
+1. **Publish the model.** On GitHub, create a release with the tag `model-v1` and attach
+   `models/model.onnx` and `models/metadata.json`. Or:
+   ```bash
+   gh release create model-v1 models/model.onnx models/metadata.json --notes "First model"
+   ```
+2. **Make the image public.** When the Deploy workflow finishes, open the `churn-api` package on your
+   GitHub profile, then Package settings, and change its visibility to public.
+3. **Create the service.** In Render: New, then Blueprint, then choose this repository. It reads
+   `render.yaml` and generates the API key.
+4. **Connect the two.** Copy the service's Deploy Hook URL into a GitHub Actions secret called
+   `RENDER_DEPLOY_HOOK_URL`. Treat it like a password.
+
+After that, publishing `model-v2` or merging to `main` deploys by itself.
+
+**Roll back a model:** run the Deploy workflow by hand and enter the older tag, such as `model-v1`.
+The next merge to `main` deploys the newest release again, so delete a bad one.
+
+**Limits of the free plan:** the service sleeps after 15 minutes without traffic, and the next request
+can take about a minute. Its disk is wiped on restart, so prediction logging is off there.
+
+### AWS
+
+`infra/aws` runs the same image on ECS, with HTTPS, a load balancer and a budget alert. CI checks that
+it's valid, but it hasn't been deployed. See [infra/aws/README.md](infra/aws/README.md).
+
 ## Development
 
 ```bash
@@ -243,6 +283,7 @@ churn/             # the code that training and serving share
 ├── features/      # the columns used, scaling and one-hot encoding
 ├── monitoring/    # training reference and drift check
 └── training/      # split, models, tuning, threshold, MLflow tracking, train and promote
+infra/aws/         # Terraform for AWS
 examples/          # simulated traffic, and the ONNX model in Node.js
 notebooks/         # exploration only; anything reused moves into churn/
 data/raw/          # original dataset, never edited (not in git)

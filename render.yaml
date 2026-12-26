@@ -1,0 +1,20 @@
+# Render Blueprint: Render reads this file to create the service.
+# https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: churn-api
+    runtime: image
+    image:
+      url: ghcr.io/babajide777/churn-api:latest
+    plan: free
+    region: frankfurt
+    healthCheckPath: /ready
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: API_KEY
+        generateValue: true # Render makes a random key; copy it from the dashboard
+      - key: ENABLE_DOCS
+        value: "true"
+      - key: RATE_LIMIT_PER_MINUTE
+        value: "60"

@@ -31,6 +31,12 @@ def test_every_v1_error_uses_the_envelope(spec: dict[str, Any]) -> None:
                     assert response["content"]["application/json"]["schema"] == {"$ref": ERROR_REF}
 
 
+def test_every_v1_route_needs_a_key(spec: dict[str, Any]) -> None:
+    for path, operations in spec["paths"].items():
+        for operation in operations.values():
+            assert ("security" in operation) == path.startswith("/api/v1")
+
+
 def test_operation_ids_are_readable(spec: dict[str, Any]) -> None:
     ids = {op["operationId"] for ops in spec["paths"].values() for op in ops.values()}
 

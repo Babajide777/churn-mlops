@@ -54,6 +54,7 @@ def settings(model_dir: Path, prediction_log_dir: Path) -> Settings:
         log_level="WARNING",
         model_dir=model_dir,
         prediction_log_dir=prediction_log_dir,
+        api_key=None,  # whatever the developer has in .env
     )
 
 
