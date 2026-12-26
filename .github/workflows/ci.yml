@@ -43,3 +43,25 @@ jobs:
 
       - name: Tests
         run: uv run pytest --cov --cov-report=term-missing
+
+  api:
+    name: API starts without the training libraries
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install only what the API needs
+        run: uv sync --locked --no-default-groups
+
+      - name: MLflow and XGBoost aren't installed
+        run: "! uv run --no-sync python -c 'import mlflow' && ! uv run --no-sync python -c 'import xgboost'"
+
+      - name: Import the API
+        run: uv run --no-sync python -c "import app.main"
