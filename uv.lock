@@ -648,6 +648,7 @@ dev = [
     { name = "seaborn" },
 ]
 train = [
+    { name = "httpx" },
     { name = "joblib" },
     { name = "mlflow" },
     { name = "onnx" },
@@ -685,6 +686,7 @@ dev = [
     { name = "seaborn", specifier = ">=0.13.2" },
 ]
 train = [
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "joblib", specifier = ">=1.6.0" },
     { name = "mlflow", specifier = ">=3.19.0" },
     { name = "onnx", specifier = ">=1.24.0" },
