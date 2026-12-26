@@ -10,3 +10,5 @@ RAW_DATA_DIR: Final = DATA_DIR / "raw"
 PROCESSED_DATA_DIR: Final = DATA_DIR / "processed"
 
 MODELS_DIR: Final = PROJECT_ROOT / "models"
+MODEL_FILE: Final = "model.joblib"
+METADATA_FILE: Final = "metadata.json"
