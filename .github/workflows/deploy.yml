@@ -1,0 +1,115 @@
+name: Deploy
+
+# Builds the API with the newest published model, tests it, stores the image, and tells Render
+# to run it. Runs when a model is published, when CI passes on main, or by hand.
+on:
+  release:
+    types: [published]
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      model:
+        description: Model release to deploy, such as model-v1. Leave empty for the newest.
+        required: false
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/babajide777/churn-api
+
+jobs:
+  deploy:
+    name: Build, test and deploy
+    if: >-
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'model-'))
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push')
+      || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The commit CI tested, or the newest main when a model is published.
+          ref: ${{ github.event.workflow_run.head_sha || 'main' }}
+
+      - name: Find the model
+        id: model
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUESTED: ${{ inputs.model || github.event.release.tag_name }}
+        run: |
+          tag="$REQUESTED"
+          if [ -z "$tag" ]; then
+            tag=$(gh api "repos/$GITHUB_REPOSITORY/releases" --jq \
+              '[.[] | select((.draft | not) and (.tag_name | startswith("model-")))][0].tag_name // ""')
+          fi
+          if [ -z "$tag" ]; then
+            echo "::notice::No model has been published yet, so there's nothing to deploy."
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Download the model
+        if: steps.model.outputs.tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.model.outputs.tag }}
+        run: |
+          gh release download "$TAG" --dir models --pattern model.onnx --pattern metadata.json
+          jq '{model, threshold, mlflow_model_version}' models/metadata.json
+
+      - name: Build
+        if: steps.model.outputs.tag
+        env:
+          TAG: ${{ steps.model.outputs.tag }}
+        run: |
+          docker build -t "$IMAGE:latest" -t "$IMAGE:$(git rev-parse --short HEAD)-$TAG" \
+            --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$(git rev-parse HEAD)" .
+
+      - name: Test the image before anyone uses it
+        if: steps.model.outputs.tag
+        run: |
+          export API_KEY=$(openssl rand -hex 32)
+          docker run -d --name candidate --read-only -e API_KEY -p 127.0.0.1:8000:8000 "$IMAGE:latest"
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8000/ready
+          curl -fsS http://127.0.0.1:8000/api/v1/model -H "X-API-Key: $API_KEY" > model.json
+          jq -e --slurpfile m models/metadata.json '.threshold == $m[0].threshold' model.json
+          docker rm -f candidate
+
+      - name: Store the image
+        id: push
+        if: steps.model.outputs.tag
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push --all-tags "$IMAGE"
+          digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:latest")
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Stored \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deploy to Render
+        if: steps.model.outputs.tag
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          if [ -z "$HOOK" ]; then
+            echo "::notice::RENDER_DEPLOY_HOOK_URL isn't set, so the image was stored but not deployed."
+            exit 0
+          fi
+          # The exact image that was just tested, not whatever "latest" points to by then.
+          image=$(jq -rn --arg v "$DIGEST" '$v | @uri')
+          curl -fsS -X POST "$HOOK&imgURL=$image" > /dev/null
+          echo "Render is deploying it."
