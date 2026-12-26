@@ -2,23 +2,62 @@
 
 [![CI](https://github.com/Babajide777/churn-mlops/actions/workflows/ci.yml/badge.svg)](https://github.com/Babajide777/churn-mlops/actions/workflows/ci.yml)
 
-Customer churn prediction taken from raw data to a monitored, deployed API.
+Predicts which telecom customers are about to leave, and serves it as a live API: from raw data
+through training, to deployment, monitoring and safe model updates.
 
-**Stack so far:** Python 3.13 · pandas · scikit-learn · XGBoost · MLflow · ONNX · FastAPI · Docker · Terraform · uv · Ruff · mypy · pytest · GitHub Actions
+**[Live API docs](https://churn-api-egza.onrender.com/docs)** · on a free plan, so the first visit can
+take about a minute to wake up. Predictions need an API key.
 
-## Status
+**Stack:** Python 3.13 · scikit-learn · XGBoost · MLflow · ONNX · FastAPI · Docker · GitHub Actions ·
+Render · Terraform
 
-| Stage | Scope | Status |
-|---|---|---|
-| 1 | Project scaffold: tooling, tests, CI | ✅ |
-| 2 | Data: exploration, cleaning, quality checks | ✅ |
-| 3 | Training: preprocessing pipeline, model selection, decision threshold | ✅ |
-| 4 | Tuning, experiment tracking with MLflow, final test score | ✅ |
-| 5 | Prediction API with FastAPI | ✅ |
-| 6 | ONNX export and speed comparison | ✅ |
-| 7 | Docker image and Compose stack | ✅ |
-| 8 | Deployment to Render with GitHub Actions; Terraform for AWS | ✅ |
-| 9 | Prediction logging, drift checks and model promotion | ✅ |
+## Results
+
+| | |
+|---|---|
+| **Churners caught** | 90% (338 of 374), on 1,409 customers the model had never seen |
+| **The trade-off** | It flags 54% of customers to do that, and 45% of those flags are right |
+| **Cost** | 38% lower than with the usual 0.5 threshold, if losing a customer costs as much as five wasted discounts |
+| **Speed** | 0.03 ms per prediction with ONNX, against 5.8 ms with scikit-learn |
+| **Tests** | 152, with 98% coverage |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Raw data] --> B[Clean and validate]
+    B --> C[Tune and compare<br/>tracked in MLflow]
+    C --> D{Beats the<br/>live model?}
+    D -- no --> E[Keep the live model]
+    D -- yes --> F[Publish as ONNX]
+    F --> G[Build and test<br/>one Docker image]
+    G --> H[Live API on Render]
+    H --> I[Prediction log]
+    I --> J[Drift check]
+    J -. retrain if needed .-> C
+```
+
+## Decisions worth explaining
+
+- **The threshold comes from costs, not habit.** Flagging customers at 16% risk instead of 50% raised
+  the churners caught from 54% to 90%, without changing the model.
+- **The simpler model won.** XGBoost scored slightly higher, but within the margin of error, so logistic
+  regression is used: it's easier to explain and costs about 2% more.
+- **A new model has to earn its place.** It goes live only if it's cheaper in at least 80% of re-drawn
+  test sets.
+- **An export can be wrong without any error.** Converting XGBoost to ONNX with 32-bit numbers changed
+  its probabilities by up to 0.14. Every export is now compared with the original, and refused if it differs.
+- **Gender and age aren't used.** Leaving them out didn't lower the score.
+
+## Limitations
+
+- **The data is a public sample**, a single snapshot with no dates. It can't show how well the model would
+  predict the future, and nobody has acted on its predictions.
+- **The cost ratio is an assumption.** The dataset has no cost figures.
+- **It predicts who may leave, not why, or whether a discount would keep them.** That needs an experiment.
+- **The AWS code is checked but has never been deployed.** Render is what's live.
+- **Prediction logging and drift checks run locally or in Docker**, not on the free live service, because its
+  disk is wiped on restart.
 
 ## Getting started
 
@@ -32,8 +71,9 @@ uv run pre-commit install
 uv run pytest --cov
 ```
 
-Save the Telco dataset as `data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv`. Git ignores everything
-in `data/` and `models/`. Then run the exploration:
+Download the [Telco Customer Churn dataset](https://www.kaggle.com/datasets/blastchar/telco-customer-churn)
+and save it as `data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv`. Git ignores everything in
+`data/` and `models/`. Then run the exploration:
 
 ```bash
 uv run python notebooks/01_eda.py
@@ -213,10 +253,10 @@ docker compose up --watch               # sync code changes into the container
 
 ```bash
 docker build -t churn-api .
-docker run --rm -p 8000:8000 churn-api
+docker run --rm -p 8000:8000 -e API_KEY="$(openssl rand -hex 32)" churn-api
 ```
 
-This image has the model inside, so code and model are always released and rolled back together. It
+It won't start without an API key. This image has the model inside, so code and model are always released and rolled back together. It
 runs as a non-root user, works with a read-only filesystem, has the docs turned off, and contains
 no training libraries or customer data.
 
@@ -230,6 +270,12 @@ CI passes on main ┘                                                          �
 
 `.github/workflows/deploy.yml` builds one image and tests it before anyone uses it. Render then runs
 that exact image, by digest. Models aren't in git, so they're published as GitHub releases.
+
+Call the live API with your own key:
+
+```bash
+curl https://churn-api-egza.onrender.com/api/v1/model -H "X-API-Key: $API_KEY"
+```
 
 ### First-time setup
 
@@ -297,6 +343,11 @@ tests/             # mirrors app/ and churn/; uses made-up customers, not the re
 
 - **Notebooks explore, the package ships.** Notebook outputs are stripped on commit, so no data ends up in git.
 - **Commits** follow [Conventional Commits](https://www.conventionalcommits.org/).
+
+## Credits
+
+Started as a build-along of [Anas Riad's churn project video](https://www.youtube.com/watch?v=luJ64trcCwc).
+The cost-based threshold, ONNX export, drift checks, model promotion and Render deployment are additions.
 
 ## Licence
 
