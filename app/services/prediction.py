@@ -3,8 +3,6 @@
 from collections.abc import Sequence
 from typing import Final
 
-import pandas as pd
-
 from app.predictors import ChurnPredictor
 from app.schemas.model import HeldOutScores, ModelRead
 from app.schemas.prediction import (
@@ -13,7 +11,6 @@ from app.schemas.prediction import (
     Prediction,
     PredictionResponse,
 )
-from churn.features.preprocessing import FEATURE_COLS
 
 # API field -> training column.
 _COLUMNS: Final = {
@@ -36,13 +33,9 @@ _COLUMNS: Final = {
 }
 
 
-def to_features(customers: Sequence[Customer]) -> pd.DataFrame:
+def to_features(customer: Customer) -> dict[str, object]:
     """Build the same columns and values the model was trained on."""
-    rows = [
-        {_COLUMNS[field]: _to_training_value(value) for field, value in customer}
-        for customer in customers
-    ]
-    return pd.DataFrame(rows, columns=list(FEATURE_COLS))
+    return {_COLUMNS[field]: _to_training_value(value) for field, value in customer}
 
 
 def _to_training_value(value: object) -> object:
@@ -97,7 +90,7 @@ class PredictionService:
         )
 
     def _score(self, customers: Sequence[Customer]) -> list[Prediction]:
-        probabilities = self._predictor.predict(to_features(customers))
+        probabilities = self._predictor.predict([to_features(customer) for customer in customers])
         return [
             Prediction(churn_probability=p, flagged=p >= self._metadata.threshold)
             for p in probabilities

@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.schemas.prediction import MAX_BATCH_SIZE
 from churn.data.clean import clean
-from churn.features.preprocessing import FEATURE_COLS
+from churn.features.columns import FEATURE_COLS
 from churn.paths import MODEL_FILE
 from tests.factories import make_payload, make_raw
 

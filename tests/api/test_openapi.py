@@ -9,7 +9,7 @@ from app.main import create_app
 from app.schemas.prediction import Contract, Customer, InternetService, PaymentMethod
 from app.services.prediction import to_features
 from churn.data.schema import ALLOWED_VALUES
-from churn.features.preprocessing import FEATURE_COLS
+from churn.features.columns import FEATURE_COLS
 from tests.factories import make_payload
 
 ERROR_REF = "#/components/schemas/ErrorResponse"
@@ -60,7 +60,7 @@ def test_api_categories_match_training(literal: object, column: str) -> None:
 
 
 def test_every_training_feature_is_filled() -> None:
-    features = to_features([Customer.model_validate(make_payload())])
+    features = to_features(Customer.model_validate(make_payload()))
 
-    assert list(features) == list(FEATURE_COLS)
-    assert features.notna().all(axis=None)
+    assert set(features) == set(FEATURE_COLS)
+    assert None not in features.values()
