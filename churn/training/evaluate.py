@@ -1,34 +1,47 @@
-"""Score the saved model on the test set.
+"""Score a saved model on the test set, which training never uses.
 
-Run it with: uv run python -m churn.training.evaluate
-
-Do this once, after every modelling decision is final. Going back to change the model because
-of this score would turn the test set into training data, and the score would stop being honest.
+promote.py does this for you. Don't change a model because of these scores: that would turn the
+test set into training data, and the scores would stop being honest.
 """
 
 import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 import joblib
-import mlflow
+import numpy as np
+import numpy.typing as npt
 from sklearn.metrics import average_precision_score, roc_auc_score
 
-from churn.data.clean import clean
-from churn.data.load import load_raw
-from churn.data.validate import validate
-from churn.paths import METADATA_FILE, MODEL_FILE, MODELS_DIR
-from churn.training import tracking
-from churn.training.split import split
-from churn.training.threshold import evaluate_threshold
+from churn.features.columns import FEATURE_COLS
+from churn.paths import METADATA_FILE, MODEL_FILE
+from churn.training.split import Split
+from churn.training.threshold import (
+    MISSED_CHURNER_COST,
+    WASTED_DISCOUNT_COST,
+    ThresholdResult,
+    evaluate_threshold,
+)
 
 
-def main() -> None:
-    metadata_path = MODELS_DIR / METADATA_FILE
-    metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
-    model = joblib.load(MODELS_DIR / MODEL_FILE)
+class IncompatibleModelError(Exception):
+    """The model was trained on different features, so it can't be scored on today's data."""
 
-    df = clean(load_raw())
-    validate(df)
-    data = split(df)
+
+@dataclass(frozen=True)
+class Evaluation:
+    metadata: dict[str, Any]
+    scores: dict[str, float]
+    result: ThresholdResult
+    costs: npt.NDArray[np.float64]  # what each test customer cost, to compare two models
+
+
+def evaluate(folder: Path, data: Split) -> Evaluation:
+    metadata = json.loads((folder / METADATA_FILE).read_text(encoding="utf-8"))
+    if metadata["features"] != list(FEATURE_COLS):
+        raise IncompatibleModelError(f"The model in {folder} uses different features.")
+    model = joblib.load(folder / MODEL_FILE)
 
     probabilities = model.predict_proba(data.X_test)[:, 1]
     result = evaluate_threshold(data.y_test, probabilities, metadata["threshold"])
@@ -40,17 +53,8 @@ def main() -> None:
         "test_cost": result.cost,
     }
 
-    tracking.start_tracking()
-    with mlflow.start_run(run_id=metadata["mlflow_run_id"]):
-        mlflow.log_metrics(scores)
-    metadata.update({name: round(score, 4) for name, score in scores.items()})
-    metadata_path.write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
-
-    print(f"{metadata['model']} on {len(data.y_test):,} customers it has never seen:")
-    for name, score in scores.items():
-        print(f"  {name:<20}{score:,.3f}")
-    print(f"  caught {result.caught}, missed {result.missed}, wasted {result.wasted}")
-
-
-if __name__ == "__main__":
-    main()
+    churned = data.y_test.to_numpy() == 1
+    flagged = probabilities >= metadata["threshold"]
+    costs = np.where(churned & ~flagged, MISSED_CHURNER_COST, 0.0)
+    costs = np.where(~churned & flagged, WASTED_DISCOUNT_COST, costs)
+    return Evaluation(metadata, scores, result, costs)

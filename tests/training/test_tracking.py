@@ -32,6 +32,6 @@ def test_any_winner_can_be_registered() -> None:
     for pipeline in build_models().values():
         model = convert(pipeline.fit(data.X_train, data.y_train), data.X_train)
         with mlflow.start_run():
-            versions.append(tracking.register_champion(model, threshold=0.2))
+            versions.append(tracking.register_challenger(model, threshold=0.2))
 
     assert versions == ["1", "2", "3", "4"]

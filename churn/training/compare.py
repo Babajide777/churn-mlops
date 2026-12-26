@@ -3,8 +3,10 @@
 Run it with: uv run python -m churn.training.compare
 """
 
+import numpy as np
+import numpy.typing as npt
 import pandas as pd
-from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_validate
 from sklearn.pipeline import Pipeline
 
 from churn.data.clean import clean
@@ -34,6 +36,16 @@ def compare(models: dict[str, Pipeline], X: pd.DataFrame, y: pd.Series) -> pd.Da
             "accuracy": scores["test_accuracy"].mean(),
         }
     return pd.DataFrame.from_dict(rows, orient="index")
+
+
+def out_of_fold_probabilities(
+    model: Pipeline, X: pd.DataFrame, y: pd.Series
+) -> npt.NDArray[np.float64]:
+    """Score every training customer with a model that wasn't fitted on them."""
+    probabilities: npt.NDArray[np.float64] = cross_val_predict(
+        model, X, y, cv=build_folds(), method="predict_proba"
+    )[:, 1]
+    return probabilities
 
 
 def choose(results: pd.DataFrame) -> str:

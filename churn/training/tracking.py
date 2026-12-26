@@ -21,7 +21,8 @@ logging.getLogger("mlflow").setLevel(logging.WARNING)
 
 EXPERIMENT: Final = "churn"
 REGISTERED_MODEL: Final = "churn"
-CHAMPION: Final = "champion"  # the alias that marks the version to deploy
+CHALLENGER: Final = "challenger"  # the newest trained version
+CHAMPION: Final = "champion"  # the version to deploy; only promote.py moves this
 
 
 def start_tracking() -> None:
@@ -59,8 +60,8 @@ def log_scores(scores: pd.Series, threshold: ThresholdResult) -> None:
     )
 
 
-def register_champion(model: bytes, threshold: float) -> str:
-    """Save the ONNX model in the current run and mark it as the version to deploy.
+def register_challenger(model: bytes, threshold: float) -> str:
+    """Save the ONNX model in the current run and mark it as waiting for promotion.
 
     The registry holds the same file the API serves. It also works for every kind of model:
     MLflow's scikit-learn format refuses to save tree models unless each type is trusted by hand.
@@ -71,5 +72,14 @@ def register_champion(model: bytes, threshold: float) -> str:
     version = str(info.registered_model_version)
     client = MlflowClient()
     client.set_model_version_tag(REGISTERED_MODEL, version, "threshold", f"{threshold:.2f}")
-    client.set_registered_model_alias(REGISTERED_MODEL, CHAMPION, version)
+    client.set_registered_model_alias(REGISTERED_MODEL, CHALLENGER, version)
     return version
+
+
+def log_test_scores(run_id: str, scores: dict[str, float]) -> None:
+    with mlflow.start_run(run_id=run_id):
+        mlflow.log_metrics(scores)
+
+
+def mark_champion(version: str) -> None:
+    MlflowClient().set_registered_model_alias(REGISTERED_MODEL, CHAMPION, version)
