@@ -48,3 +48,26 @@ def make_training_raw(n: int = 120) -> pd.DataFrame:
             }
         )
     return make_raw(*customers)
+
+
+def make_payload(**changes: object) -> dict[str, object]:
+    """One valid customer as the API expects it."""
+    customer: dict[str, object] = {
+        "tenure": 2,
+        "monthly_charges": 85.5,
+        "partner": False,
+        "dependents": False,
+        "phone_service": True,
+        "multiple_lines": False,
+        "internet_service": "Fiber optic",
+        "online_security": False,
+        "online_backup": False,
+        "device_protection": False,
+        "tech_support": False,
+        "streaming_tv": True,
+        "streaming_movies": True,
+        "contract": "Month-to-month",
+        "paperless_billing": True,
+        "payment_method": "Electronic check",
+    }
+    return customer | changes
