@@ -14,16 +14,16 @@ def build_models() -> dict[str, Pipeline]:
     """Return unfitted pipelines. The order matters: ties go to the simpler model.
 
     Preprocessing is inside each pipeline, so cross-validation refits it on every fold and
-    nothing leaks from the part being scored. Settings are sensible defaults, not tuned.
+    nothing leaks from the part being scored. These are starting settings; tuning.py improves them.
     """
     classifiers = {
         "dummy": DummyClassifier(strategy="prior"),
         "logistic_regression": LogisticRegression(max_iter=1000),
         "random_forest": RandomForestClassifier(
-            n_estimators=300, min_samples_leaf=5, n_jobs=-1, random_state=SEED
+            n_estimators=300, min_samples_leaf=5, random_state=SEED
         ),
         "xgboost": XGBClassifier(
-            n_estimators=300, learning_rate=0.05, max_depth=3, n_jobs=-1, random_state=SEED
+            n_estimators=300, learning_rate=0.05, max_depth=3, random_state=SEED
         ),
     }
     return {

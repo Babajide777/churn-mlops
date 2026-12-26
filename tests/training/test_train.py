@@ -2,38 +2,62 @@ import json
 from pathlib import Path
 
 import joblib
+import mlflow
 import pytest
+from mlflow.tracking import MlflowClient
 
 from churn.data.clean import clean
 from churn.features.preprocessing import FEATURE_COLS
-from churn.training import compare, train
+from churn.training import compare, evaluate, tracking, train
+from churn.training.models import build_models
+from churn.training.tuning import SEARCH_SPACES, SearchSpace
 from tests.factories import make_raw, make_training_raw
 
-
-@pytest.fixture
-def models_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """Run training on made-up customers and save into a temporary folder."""
-    monkeypatch.setattr(train, "load_raw", make_training_raw)
-    monkeypatch.setattr(train, "MODELS_DIR", tmp_path)
-    return tmp_path
+LOGISTIC_ONLY = {
+    "logistic_regression": SearchSpace(SEARCH_SPACES["logistic_regression"].settings, tries=2)
+}
 
 
-def test_saved_model_scores_a_brand_new_customer(models_dir: Path) -> None:
-    train.main()
+def test_training_then_evaluating(workspace: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """One slow run through the real commands, checked from every side."""
+    models = build_models()
+    fast = {name: models[name] for name in ("dummy", "logistic_regression")}
+    monkeypatch.setattr(train, "build_models", lambda: fast)
 
-    model = joblib.load(models_dir / train.MODEL_FILE)
-    customer = clean(make_raw({"tenure": 0, "TotalCharges": " ", "Contract": "Month-to-month"}))
-    probability = model.predict_proba(customer[list(FEATURE_COLS)])[0, 1]
+    train.main(LOGISTIC_ONLY)
+
+    # The saved file scores a brand-new customer.
+    new_customer = clean(make_raw({"tenure": 0, "TotalCharges": " "}))[list(FEATURE_COLS)]
+    saved = joblib.load(workspace / train.MODEL_FILE)
+    probability = saved.predict_proba(new_customer)[0, 1]
     assert 0 <= probability <= 1
 
-
-def test_metadata_describes_the_saved_model(models_dir: Path) -> None:
-    train.main()
-
-    metadata = json.loads((models_dir / train.METADATA_FILE).read_text(encoding="utf-8"))
-    assert metadata["model"] != "dummy"
-    assert 0 < metadata["threshold"] < 1
+    # The metadata describes it, and nothing has touched the test set yet.
+    metadata = json.loads((workspace / train.METADATA_FILE).read_text(encoding="utf-8"))
+    assert metadata["model"] == "logistic_regression"
     assert metadata["features"] == list(FEATURE_COLS)
+    assert 0 < metadata["threshold"] < 1
+    assert not any(key.startswith("test_") for key in metadata)
+
+    # MLflow holds both models and each combination tried.
+    runs = mlflow.search_runs(experiment_names=[tracking.EXPERIMENT], output_format="list")
+    kinds = [run.data.tags["kind"] for run in runs]
+    assert (kinds.count("model"), kinds.count("trial")) == (2, 2)
+
+    # The champion in the registry is the same model.
+    name = tracking.REGISTERED_MODEL
+    champion = mlflow.pyfunc.load_model(f"models:/{name}@{tracking.CHAMPION}")
+    assert champion.predict(new_customer)[0, 1] == pytest.approx(probability)
+    version = MlflowClient().get_model_version_by_alias(name, tracking.CHAMPION)
+    assert version.run_id == metadata["mlflow_run_id"]
+
+    evaluate.main()
+
+    # Evaluation adds test scores to the file and to the same run.
+    evaluated = json.loads((workspace / train.METADATA_FILE).read_text(encoding="utf-8"))
+    assert evaluated.items() > metadata.items()
+    logged = mlflow.get_run(metadata["mlflow_run_id"]).data.metrics
+    assert logged["test_recall"] == pytest.approx(evaluated["test_recall"], abs=1e-4)
 
 
 def test_compare_command_prints_its_choice(
