@@ -11,7 +11,7 @@ Customer churn prediction taken from raw data to a monitored, deployed API.
 | Stage | Scope | Status |
 |---|---|---|
 | 1 | Project scaffold: tooling, tests, CI | ✅ |
-| 2 | Data: exploration, cleaning, quality checks | ⏳ |
+| 2 | Data: exploration, cleaning, quality checks | ✅ |
 | 3 | Training: preprocessing pipeline, model selection, decision threshold | ⏳ |
 | 4 | Experiment tracking with MLflow | ⏳ |
 | 5 | Prediction API with FastAPI | ⏳ |
@@ -32,9 +32,26 @@ uv run pre-commit install
 uv run pytest --cov
 ```
 
-Put the dataset CSV in `data/raw/`. Git ignores everything in `data/` and `models/`.
+Save the Telco dataset as `data/raw/WA_Fn-UseC_-Telco-Customer-Churn.csv`. Git ignores everything
+in `data/` and `models/`. Then run the exploration:
 
-To work in notebooks, run `uv run jupyter lab`, or open the repo in VS Code and pick the `.venv` kernel.
+```bash
+uv run python notebooks/01_eda.py
+```
+
+## Data
+
+7,043 customers, one row each, of whom 26.5% churned. The findings and the decisions behind the
+cleaning rules are at the top of `notebooks/01_eda.py`.
+
+| Step | Module | What it does |
+|---|---|---|
+| Load | `churn/data/load.py` | Reads the raw CSV unchanged and checks the columns are there |
+| Clean | `churn/data/clean.py` | Makes `TotalCharges` a number (0 for customers not billed yet) and merges "No internet service" and "No phone service" into "No" |
+| Validate | `churn/data/validate.py` | Stops with a list of every broken rule: missing values, duplicate IDs, unknown categories, impossible numbers |
+
+Cleaning only applies fixed rules. Anything learned from the data, such as scaling, is fitted on
+the training split only.
 
 ## Development
 
@@ -49,14 +66,14 @@ uv run pytest --cov      # CI fails below 90% coverage
 ```
 churn/             # installable package: the code that training and serving share
 ├── paths.py       # project folders
-├── data/          # loading, cleaning and validation
+├── data/          # schema, loading, cleaning and validation
 ├── features/      # preprocessing
 └── training/      # training, evaluation and model selection
 notebooks/         # exploration only; anything reused moves into churn/
 data/raw/          # original dataset, never edited (not in git)
 data/processed/    # cleaned data (not in git)
 models/            # trained models (not in git)
-tests/
+tests/             # mirrors churn/; uses made-up customers, not the real data
 ```
 
 ## Conventions
