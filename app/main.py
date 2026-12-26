@@ -17,7 +17,7 @@ from app.core.middleware import (
     MaxBodySizeMiddleware,
     RequestContextMiddleware,
 )
-from app.predictors import ModelLoadError, SklearnPredictor
+from app.predictors import ModelLoadError, OnnxPredictor
 
 logger = get_logger(__name__)
 
@@ -27,7 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     logger.info("startup", environment=settings.environment, version=settings.app_version)
     try:
-        app.state.predictor = SklearnPredictor.load(settings.model_dir)
+        app.state.predictor = OnnxPredictor.load(settings.model_dir)
     except ModelLoadError as error:
         # Stay up so /ready can report the problem, instead of restarting over and over.
         logger.error("model_load_failed", reason=str(error))

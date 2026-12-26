@@ -60,8 +60,13 @@ jobs:
       - name: Install only what the API needs
         run: uv sync --locked --no-default-groups
 
-      - name: MLflow and XGBoost aren't installed
-        run: "! uv run --no-sync python -c 'import mlflow' && ! uv run --no-sync python -c 'import xgboost'"
+      - name: Training libraries aren't installed
+        run: |
+          for library in mlflow xgboost sklearn pandas; do
+            if uv run --no-sync python -c "import $library" 2>/dev/null; then
+              echo "$library is installed, but the API shouldn't need it"; exit 1
+            fi
+          done
 
       - name: Import the API
         run: uv run --no-sync python -c "import app.main"

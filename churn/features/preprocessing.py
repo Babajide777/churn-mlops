@@ -1,31 +1,10 @@
 """Turn cleaned customers into numbers a model can use."""
 
-from typing import Final
-
 from sklearn.compose import ColumnTransformer
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-from churn.data.schema import ALLOWED_VALUES, INTERNET_ADD_ON_COLS
-
-SCALED_COLS: Final = ("tenure", "MonthlyCharges")
-ONE_HOT_COLS: Final = (
-    "Partner",
-    "Dependents",
-    "PhoneService",
-    "MultipleLines",
-    "InternetService",
-    *INTERNET_ADD_ON_COLS,
-    "Contract",
-    "PaperlessBilling",
-    "PaymentMethod",
-)
-
-# Left out on purpose:
-# - customerID identifies a customer rather than describing one
-# - TotalCharges is almost exactly tenure x MonthlyCharges
-# - gender and SeniorCitizen are sex and age. Dropping them didn't lower the
-#   cross-validated score, so there's no reason to treat customers differently on them
-FEATURE_COLS: Final = (*SCALED_COLS, *ONE_HOT_COLS)
+from churn.data.schema import ALLOWED_VALUES
+from churn.features.columns import ONE_HOT_COLS, SCALED_COLS
 
 
 def build_preprocessor() -> ColumnTransformer:

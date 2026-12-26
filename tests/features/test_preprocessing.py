@@ -3,7 +3,8 @@ import pytest
 
 from churn.data.clean import clean
 from churn.data.schema import REQUIRED_COLS
-from churn.features.preprocessing import FEATURE_COLS, build_preprocessor
+from churn.features.columns import FEATURE_COLS
+from churn.features.preprocessing import build_preprocessor
 from tests.factories import make_raw
 
 

@@ -9,8 +9,9 @@ from fastapi.testclient import TestClient
 from app.core.config import Settings
 from app.main import create_app
 from churn.data.clean import clean
-from churn.features.preprocessing import FEATURE_COLS
-from churn.paths import METADATA_FILE, MODEL_FILE
+from churn.export.convert import convert
+from churn.features.columns import FEATURE_COLS
+from churn.paths import METADATA_FILE, MODEL_FILE, ONNX_FILE
 from churn.training.models import build_models
 from churn.training.split import split
 from tests.factories import make_training_raw
@@ -34,6 +35,7 @@ def model_dir(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "test_precision": 0.4,
     }
     joblib.dump(model, folder / MODEL_FILE)
+    (folder / ONNX_FILE).write_bytes(convert(model, data.X_train))
     (folder / METADATA_FILE).write_text(json.dumps(metadata), encoding="utf-8")
     return folder
 

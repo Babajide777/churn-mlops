@@ -27,8 +27,7 @@ class Settings(BaseSettings):
 
     cors_origins: list[str] = Field(default_factory=list)
 
-    # Folder holding model.joblib and metadata.json. Only load files you trust: a joblib
-    # file can run code when it's opened.
+    # Folder holding model.onnx and metadata.json.
     model_dir: Path = MODELS_DIR
 
     # Enough for a full batch of 1,000 customers.

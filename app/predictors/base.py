@@ -1,8 +1,8 @@
 """What the API needs from a model, whatever library or file format is behind it."""
 
+from collections.abc import Mapping, Sequence
 from typing import Protocol
 
-import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field
 
 
@@ -28,8 +28,11 @@ class ChurnPredictor(Protocol):
     @property
     def metadata(self) -> ModelMetadata: ...
 
-    def predict(self, features: pd.DataFrame) -> list[float]:
-        """Return each customer's churn probability, in the order given."""
+    def predict(self, customers: Sequence[Mapping[str, object]]) -> list[float]:
+        """Return each customer's churn probability, in the order given.
+
+        Each customer maps every training column to its value.
+        """
         ...
 
 
