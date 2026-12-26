@@ -118,7 +118,9 @@ jobs:
           test "$(docker run --rm churn-api:ci ls /app/models | xargs)" = "metadata.json model.onnx"
           docker run --rm churn-api:ci test ! -e /app/data
           for library in mlflow xgboost sklearn pandas; do
-            ! docker run --rm churn-api:ci python -c "import $library" 2>/dev/null
+            if docker run --rm churn-api:ci python -c "import $library" 2>/dev/null; then
+              echo "$library is in the image, but the API shouldn't need it"; exit 1
+            fi
           done
 
       - name: Release image is ready and predicts
